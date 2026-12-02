@@ -22,12 +22,10 @@ const localeEs = require("dayjs/locale/es");
 dayjs.locale("es");
 
 function validacionInicioEtapaConvocatoria() {
-  console.log("validacionInicioEtapaConvocatoria");
   cron.schedule(
     "0 0 * * *",
     async () => {
       try {
-        console.log("validacionInicioEtapaConvocatoria Ingres");
         // Fecha de Colombia (el servidor puede estar en UTC). Se ejecuta
         // durante toda la convocatoria para ponerse al día si el servidor
         // estuvo apagado el día de inicio; solo revisa categorías activas,
