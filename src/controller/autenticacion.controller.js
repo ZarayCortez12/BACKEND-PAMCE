@@ -24,8 +24,8 @@ const {
   Convocatoria,
 } = require("../models");
 const sequelize = require("../configs/db");
-const { de } = require("zod/v4/locales");
 const { setAuditContext } = require("../utils/audits");
+const { ahoraBogota, dayjs } = require("../utils/fechas");
 
 const rutaCredencialesFirebase = process.env.FIREBASE_CREDENTIALS_PATH
   ? require("path").resolve(process.env.FIREBASE_CREDENTIALS_PATH)
@@ -69,18 +69,26 @@ const login = async (req, res) => {
       });
     }
 
-    if (usuario.bloqueo && usuario.bloqueo.bloqueado_hasta) {
-      if (usuario.bloqueo.bloqueado_hasta > new Date()) {
+    let ahora = ahoraBogota().toDate();
+
+    if (usuario.bloqueo?.bloqueado_hasta) {
+      const fechaBloqueo = new Date(usuario.bloqueo.bloqueado_hasta);
+
+      if (fechaBloqueo > ahora) {
+        const minutosRestantes = Math.ceil(
+          (fechaBloqueo.getTime() - ahora.getTime()) / (1000 * 60),
+        );
+
         return res.status(403).json({
-          message: `Usuario bloqueado. Intente nuevamente en ${Math.ceil((usuario.bloqueo.bloqueado_hasta - new Date()) / (1000 * 60))} minuto(s).`,
-        });
-      } else {
-        await usuario.bloqueo.update({
-          intentos_fallidos: 0,
-          bloqueado_hasta: null,
-          fecha_actualizacion: new Date(),
+          message: `Usuario bloqueado. Intente nuevamente en ${minutosRestantes} minuto(s).`,
         });
       }
+
+      await usuario.bloqueo.update({
+        intentos_fallidos: 0,
+        bloqueado_hasta: null,
+        fecha_actualizacion: ahora,
+      });
     }
 
     if (!(await bcrypt.compare(clave, usuario.contrasena))) {
@@ -90,10 +98,12 @@ const login = async (req, res) => {
         intentos = usuario.bloqueo.intentos_fallidos + 1;
 
         if (intentos >= 3) {
+          ahora = ahoraBogota().toDate();
+
           await usuario.bloqueo.update({
             intentos_fallidos: intentos,
-            bloqueado_hasta: new Date(Date.now() + 10 * 60 * 1000),
-            fecha_actualizacion: new Date(),
+            bloqueado_hasta: new Date(ahora.getTime() + 10 * 60 * 1000),
+            fecha_actualizacion: ahora,
           });
 
           return res.status(403).json({
@@ -103,7 +113,7 @@ const login = async (req, res) => {
         } else {
           await usuario.bloqueo.update({
             intentos_fallidos: intentos,
-            fecha_actualizacion: new Date(),
+            fecha_actualizacion: ahora,
           });
         }
       } else {
@@ -121,7 +131,7 @@ const login = async (req, res) => {
       await usuario.bloqueo.update({
         intentos_fallidos: 0,
         bloqueado_hasta: null,
-        fecha_actualizacion: new Date(),
+        fecha_actualizacion: ahora,
       });
     }
 
@@ -149,11 +159,13 @@ const login = async (req, res) => {
     const { token: accessToken, expiresIn } = getToken(payload);
     const refreshToken = generateRefreshToken(payload);
 
+    ahora = ahoraBogota().toDate();
+
     await Sesion.upsert({
       id_usuario: usuario.id_usuario,
       token: accessToken,
-      fecha_creacion: new Date(),
-      fecha_expiracion: new Date(Date.now() + expiresIn * 1000),
+      fecha_creacion: ahora,
+      fecha_expiracion: new Date(ahora.getTime() + expiresIn * 1000),
     });
 
     res.cookie("accessToken", accessToken, {
@@ -185,7 +197,10 @@ const login = async (req, res) => {
 const loginGoogle = async (req, res) => {
   try {
     const { token } = req.body;
-    if (!token) return res.status(400).json({ message: "Token no enviado" });
+
+    if (!token) {
+      return res.status(400).json({ message: "Token no enviado" });
+    }
 
     const decodedToken = await admin.auth().verifyIdToken(token);
 
@@ -247,11 +262,14 @@ const loginGoogle = async (req, res) => {
     const { token: accessToken, expiresIn } = getToken(payload);
     const refreshToken = generateRefreshToken(payload);
 
+    // Fecha y hora actual de Colombia
+    const ahora = ahoraBogota();
+
     await Sesion.upsert({
       id_usuario: usuario.id_usuario,
       token: accessToken,
-      fecha_creacion: new Date(),
-      fecha_expiracion: new Date(Date.now() + expiresIn * 1000),
+      fecha_creacion: ahora.toDate(),
+      fecha_expiracion: ahora.add(expiresIn, "second").toDate(),
     });
 
     res.cookie("accessToken", accessToken, {
@@ -265,7 +283,7 @@ const loginGoogle = async (req, res) => {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: process.env.NODE_ENV === "production" ? "None" : "Lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 días
+      maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
     res.json({
@@ -275,6 +293,7 @@ const loginGoogle = async (req, res) => {
     });
   } catch (error) {
     console.error(error);
+
     res
       .status(500)
       .json({ error: "Error en el inicio de sesión. Intenta más tarde" });
@@ -292,7 +311,7 @@ const sendCodigo = async (req, res) => {
     }
 
     const usuario = await Usuario.findOne({
-      where: { correo_electronico: correo_electronico },
+      where: { correo_electronico },
       include: [
         {
           model: Rol,
@@ -314,16 +333,16 @@ const sendCodigo = async (req, res) => {
       });
     }
 
+    const ahora = ahoraBogota();
+
     const codigoExistente = await CodigoRecuperacion.findOne({
       where: { id_usuario: usuario.id_usuario },
     });
 
-    const ahora = new Date();
-
     if (
       codigoExistente &&
       !codigoExistente.usado &&
-      codigoExistente.fecha_expiracion > ahora
+      codigoExistente.fecha_expiracion > ahora.toDate()
     ) {
       return res.status(400).json({
         error:
@@ -340,8 +359,8 @@ const sendCodigo = async (req, res) => {
     await CodigoRecuperacion.create({
       id_usuario: usuario.id_usuario,
       codigo,
-      fecha_creacion: ahora,
-      fecha_expiracion: new Date(ahora.getTime() + 3 * 60 * 1000),
+      fecha_creacion: ahora.toDate(),
+      fecha_expiracion: ahora.add(3, "minute").toDate(),
       usado: false,
     });
 
@@ -371,7 +390,7 @@ const validarCodigoOTP = async (req, res) => {
   const t = await sequelize.transaction();
 
   try {
-    const ahora = new Date();
+    const ahora = ahoraBogota();
 
     const codigoOTP = await CodigoRecuperacion.findOne({
       where: { codigo },
@@ -400,11 +419,13 @@ const validarCodigoOTP = async (req, res) => {
       });
     }
 
-    if (ahora > codigoOTP.fecha_expiracion) {
+    const fechaExpiracion = dayjs(
+      codigoOTP.fecha_expiracion.toISOString().replace("Z", ""),
+    ).tz("America/Bogota", true);
+
+    if (ahora.isAfter(fechaExpiracion)) {
       await t.rollback();
-      return res.status(400).json({
-        message: "Código expirado",
-      });
+      return res.status(400).json({ message: "Código expirado" });
     }
 
     codigoOTP.usado = true;
@@ -421,8 +442,8 @@ const validarCodigoOTP = async (req, res) => {
         id_usuario: codigoOTP.usuario.id_usuario,
         token,
         usado: false,
-        fecha_expiracion: new Date(ahora.getTime() + 5 * 60 * 1000),
-        fecha_creacion: ahora,
+        fecha_expiracion: ahora.add(5, "minute").toDate(),
+        fecha_creacion: ahora.toDate(),
       },
       { transaction: t },
     );
@@ -434,8 +455,12 @@ const validarCodigoOTP = async (req, res) => {
       token: token,
     });
   } catch (error) {
-    await t.rollback();
+    if (!t.finished) {
+      await t.rollback();
+    }
+
     console.error(error);
+
     return res.status(500).json({
       error: "Error en el servidor",
     });
@@ -454,11 +479,15 @@ const reestablecerContraseña = async (req, res) => {
       return res.status(404).json({ error: "Usuario no encontrado" });
     }
 
+    const ahora = ahoraBogota();
+
     const usuarioToken = await UsuarioToken.findOne({
       where: {
         id_usuario: usuario.id_usuario,
         token: token,
-        fecha_expiracion: { [Op.gt]: new Date() },
+        fecha_expiracion: {
+          [Op.gt]: ahora.toDate(),
+        },
       },
     });
 
@@ -467,17 +496,25 @@ const reestablecerContraseña = async (req, res) => {
     }
 
     const salt = await bcrypt.genSalt(10);
+
     usuario.contrasena = await bcrypt.hash(nueva_clave, salt);
-    usuario.fecha_actualizacion = new Date();
+    usuario.fecha_actualizacion = ahora.toDate();
 
     await usuario.save();
 
-    await UsuarioToken.destroy({ where: { id_token: usuarioToken.id_token } });
+    await UsuarioToken.destroy({
+      where: { id_token: usuarioToken.id_token },
+    });
 
-    res.json({ message: "Contraseña restablecida correctamente" });
+    return res.json({
+      message: "Contraseña restablecida correctamente",
+    });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ error: "Error en el servidor" });
+
+    return res.status(500).json({
+      error: "Error en el servidor",
+    });
   }
 };
 
@@ -650,11 +687,14 @@ const refreshAccessToken = async (req, res) => {
 
       const { token: accessToken, expiresIn } = getToken(payloadData);
 
+      // Fecha y hora actual de Colombia
+      const ahora = ahoraBogota();
+
       await Sesion.upsert({
         id_usuario: usuario.id_usuario,
         token: accessToken,
-        fecha_creacion: new Date(),
-        fecha_expiracion: new Date(Date.now() + expiresIn * 1000),
+        fecha_creacion: ahora.toDate(),
+        fecha_expiracion: ahora.add(expiresIn, "second").toDate(),
       });
 
       res.cookie("accessToken", accessToken, {
@@ -717,6 +757,7 @@ const logout = async (req, res) => {
 
 const enviarCorreosConvocatoria = async (req, res) => {
   const transaction = await sequelize.transaction();
+
   try {
     req.audit.usuario_id = req.user.data.id_usuario;
     await setAuditContext(sequelize, req, transaction);
@@ -729,6 +770,7 @@ const enviarCorreosConvocatoria = async (req, res) => {
       listaCorreos.length === 0
     ) {
       await transaction.rollback();
+
       return res.status(400).json({
         error: "Debe proporcionar al menos un correo electrónico válido.",
       });
@@ -738,6 +780,7 @@ const enviarCorreosConvocatoria = async (req, res) => {
 
     if (!edicion) {
       await transaction.rollback();
+
       return res.status(404).json({ error: "Edición no encontrada" });
     }
 
@@ -769,6 +812,8 @@ const enviarCorreosConvocatoria = async (req, res) => {
         );
 
         if (envio) {
+          const ahora = ahoraBogota();
+
           const convocatoria = await Convocatoria.findOne({
             where: {
               correo_electronico: correo,
@@ -783,8 +828,8 @@ const enviarCorreosConvocatoria = async (req, res) => {
                 id_edicion,
                 correo_electronico: correo,
                 estado_envio: "enviado",
-                fecha_envio: new Date(),
-                fecha_ultimo_envio: new Date(),
+                fecha_envio: ahora.toDate(),
+                fecha_ultimo_envio: ahora.toDate(),
                 intentos_envio: 1,
               },
               { transaction },
@@ -792,7 +837,7 @@ const enviarCorreosConvocatoria = async (req, res) => {
           } else {
             await convocatoria.update(
               {
-                fecha_ultimo_envio: new Date(),
+                fecha_ultimo_envio: ahora.toDate(),
                 intentos_envio: convocatoria.intentos_envio + 1,
               },
               { transaction },
@@ -806,15 +851,19 @@ const enviarCorreosConvocatoria = async (req, res) => {
 
     await transaction.commit();
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Correos enviados correctamente.",
       edicion: nombreEdicion,
       totalEnviados: listaCorreos.length,
     });
   } catch (error) {
-    await transaction.rollback();
-    res.status(500).json({ error: "Error en el servidor" });
+    if (!transaction.finished) {
+      await transaction.rollback();
+    }
+
     console.error(error);
+
+    return res.status(500).json({ error: "Error en el servidor" });
   }
 };
 
@@ -827,6 +876,7 @@ const crearContrasena = async (req, res) => {
     }
 
     let decoded;
+
     try {
       decoded = await getTokenData(token);
     } catch (error) {
@@ -835,10 +885,12 @@ const crearContrasena = async (req, res) => {
           message: "El token para crear la contraseña ha expirado",
         });
       }
+
       return res.status(401).json({
         message: "Token inválido",
       });
     }
+
     const id_usuario = decoded.id_usuario;
     const id_rol = decoded.id_rol;
 
@@ -854,11 +906,13 @@ const crearContrasena = async (req, res) => {
       where: { id_usuario, id_rol },
     });
 
+    const ahora = ahoraBogota();
+
     const tokenCreacion = await UsuarioToken.findOne({
       where: {
         id_usuario,
         token,
-        fecha_expiracion: { [Op.gt]: new Date() },
+        fecha_expiracion: { [Op.gt]: ahora.toDate() },
       },
     });
 
@@ -879,9 +933,10 @@ const crearContrasena = async (req, res) => {
     }
 
     const salt = await bcrypt.genSalt(10);
+
     usuario.contrasena = await bcrypt.hash(clave, salt);
     usuario.creo_contrasena = true;
-    usuario.fecha_actualizacion = new Date();
+    usuario.fecha_actualizacion = ahora.toDate();
 
     tokenCreacion.usado = true;
     usuarioRol.estado_rol = "activo";
@@ -890,10 +945,15 @@ const crearContrasena = async (req, res) => {
     await tokenCreacion.save();
     await usuarioRol.save();
 
-    res.json({ message: "Contraseña creada correctamente" });
+    return res.json({
+      message: "Contraseña creada correctamente",
+    });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ error: "Error en el servidor" });
+
+    return res.status(500).json({
+      error: "Error en el servidor",
+    });
   }
 };
 
@@ -904,7 +964,9 @@ const reenviarTokenCrearContrasena = async (req, res) => {
     if (!token) {
       return res.status(400).json({ message: "Token no proporcionado" });
     }
+
     let decoded;
+
     try {
       decoded = await getTokenData(token);
     } catch (error) {
@@ -913,6 +975,7 @@ const reenviarTokenCrearContrasena = async (req, res) => {
           message: "El token para reenviar la contraseña ha expirado",
         });
       }
+
       return res.status(401).json({
         message: "Token inválido",
       });
@@ -933,7 +996,9 @@ const reenviarTokenCrearContrasena = async (req, res) => {
       return res.status(400).json({ message: "El token ya fue usado" });
     }
 
-    if (new Date() < tokenCreacion.fecha_expiracion) {
+    const ahora = ahoraBogota();
+
+    if (ahora.isBefore(dayjs(tokenCreacion.fecha_expiracion))) {
       return res.status(400).json({
         message: "El token no ha expirado. No puedes volver a enviarlo",
       });
@@ -973,7 +1038,8 @@ const reenviarTokenCrearContrasena = async (req, res) => {
     });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ error: "Error en el servidor" });
+
+    return res.status(500).json({ error: "Error en el servidor" });
   }
 };
 

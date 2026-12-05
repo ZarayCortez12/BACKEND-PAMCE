@@ -23,8 +23,6 @@ function notificarEtapaEvaluacion() {
           },
         });
 
-        console.log("notificarEtapaEvaluacion Ingres");
-
         if (!edicion) {
           return;
         }

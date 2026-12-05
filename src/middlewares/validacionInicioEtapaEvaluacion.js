@@ -37,9 +37,6 @@ function validacionInicioEtapaEvaluacion() {
           },
         });
 
-        console.log("Fecha actual:", hoy);
-        console.log("Edicion:", edicion);
-
         if (!edicion) {
           return;
         }

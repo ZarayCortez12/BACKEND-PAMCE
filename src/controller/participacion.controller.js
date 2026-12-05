@@ -821,8 +821,6 @@ const obtenerParticipacionParticipante = async (req, res) => {
     const { id_participacion } = req.params;
     const id_usuario = req.user.data.id_usuario;
 
-    console.log(id_usuario, id_participacion);
-
     const participacion = await Participacion.findByPk(id_participacion, {
       include: [
         {
@@ -1368,7 +1366,9 @@ const agregarJuradoAParticipacion = async (req, res) => {
     );
 
     if (!esJuradoActivo) {
-      return rechazarAsignacion("El usuario seleccionado no es un jurado activo.");
+      return rechazarAsignacion(
+        "El usuario seleccionado no es un jurado activo.",
+      );
     }
 
     if (participacion.estado !== "aceptada") {

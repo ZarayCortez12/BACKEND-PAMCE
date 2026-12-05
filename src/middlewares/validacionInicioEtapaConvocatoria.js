@@ -54,8 +54,6 @@ function validacionInicioEtapaConvocatoria() {
           return;
         }
 
-        console.log("edicion", edicion);
-
         const categorias = await Categoria.findAll({
           include: [
             {

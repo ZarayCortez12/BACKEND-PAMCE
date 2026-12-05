@@ -279,8 +279,6 @@ function procesarPremiacion() {
       try {
         const hoy = hoyBogota();
 
-        console.log("Fecha actual:", hoy);
-
         const edicion = await Edicion.findOne({
           where: {
             estado_edicion: "en_proceso",
