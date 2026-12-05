@@ -1,11 +1,24 @@
 const jwt = require("jsonwebtoken");
 
+// Datos mínimos que viajan dentro de los tokens (y por tanto en las cookies).
+// El perfil completo y la lista de roles se consultan en la base de datos;
+// así las cabeceras de respuesta del login se mantienen pequeñas.
+const datosMinimosToken = (payload) => ({
+  id_usuario: payload.id_usuario,
+  rol_activo: {
+    id_rol: payload.rol_activo.id_rol,
+    nombre_rol: payload.rol_activo.nombre_rol,
+  },
+});
+
 const getToken = (payload) => {
   const expiresInSeconds = 60 * 60; // 60 minutos → 3600segundos
 
-  const token = jwt.sign({ data: payload }, process.env.JWT_SECRET, {
-    expiresIn: expiresInSeconds,
-  });
+  const token = jwt.sign(
+    { data: datosMinimosToken(payload) },
+    process.env.JWT_SECRET,
+    { expiresIn: expiresInSeconds },
+  );
 
   return {
     token,
@@ -27,9 +40,11 @@ const getTokenData = (token) => {
 };
 
 const generateRefreshToken = (payload) => {
-  return jwt.sign({ data: payload }, process.env.REFRESH_SECRET, {
-    expiresIn: "7d",
-  });
+  return jwt.sign(
+    { data: datosMinimosToken(payload) },
+    process.env.REFRESH_SECRET,
+    { expiresIn: "7d" },
+  );
 };
 
 const authMiddleware = (req, res, next) => {

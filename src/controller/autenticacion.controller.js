@@ -609,8 +609,11 @@ const obtenerUsuarioActual = async (req, res) => {
         fecha_registro: usuario.fecha_registro,
         direccion: usuario.direccion,
         fecha_actualizacion: usuario.fecha_actualizacion,
-        rol_activo: decoded.data.rol_activo,
-        roles: decoded.data.roles,
+        rol_activo:
+          usuario.roles.find(
+            (rol) => rol.id_rol === decoded.data.rol_activo?.id_rol,
+          ) || decoded.data.rol_activo,
+        roles: usuario.roles,
       },
       expiresIn: decoded.exp * 1000,
     });
