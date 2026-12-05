@@ -19,6 +19,7 @@ const { setAuditContext } = require("../utils/audits");
 const sequelize = require("../configs/db");
 const { generarCertificado } = require("../middlewares/pdfCertificado");
 const dayjs = require("dayjs");
+const { ahoraBogota } = require("../utils/fechas");
 
 const listarParticipantes = async (req, res) => {
   try {
@@ -1108,7 +1109,7 @@ const generarCertificadoParticipacion = async (req, res) => {
 
     const puesto = participacion.puesto;
 
-    const fecha = dayjs().format("DD/MM/YYYY");
+    const fecha = ahoraBogota().format("DD/MM/YYYY");
 
     const pdf = await generarCertificado({
       nombreParticipante,

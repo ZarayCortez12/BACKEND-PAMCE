@@ -8,6 +8,7 @@ const generateOTP = require("../utils/generarOTP");
 const {
   sendEmailReset,
   sendEmailConvocatoria,
+  sendEmailCrearContrasena,
 } = require("../configs/mail.config");
 const { Op } = require("sequelize");
 const jwt = require("jsonwebtoken");
@@ -74,7 +75,15 @@ const login = async (req, res) => {
     if (usuario.bloqueo?.bloqueado_hasta) {
       const fechaBloqueo = new Date(usuario.bloqueo.bloqueado_hasta);
 
-      if (fechaBloqueo > ahora) {
+      // La vigencia del bloqueo se compara en la base de datos
+      const sigueBloqueado = await BloqueoUsuario.count({
+        where: {
+          id_usuario: usuario.id_usuario,
+          bloqueado_hasta: { [Op.gt]: ahora },
+        },
+      });
+
+      if (sigueBloqueado) {
         const minutosRestantes = Math.ceil(
           (fechaBloqueo.getTime() - ahora.getTime()) / (1000 * 60),
         );
@@ -339,11 +348,16 @@ const sendCodigo = async (req, res) => {
       where: { id_usuario: usuario.id_usuario },
     });
 
-    if (
-      codigoExistente &&
-      !codigoExistente.usado &&
-      codigoExistente.fecha_expiracion > ahora.toDate()
-    ) {
+    const codigoVigente = codigoExistente
+      ? await CodigoRecuperacion.count({
+          where: {
+            id: codigoExistente.id,
+            fecha_expiracion: { [Op.gt]: ahora.toDate() },
+          },
+        })
+      : 0;
+
+    if (codigoExistente && !codigoExistente.usado && codigoVigente) {
       return res.status(400).json({
         error:
           "Ya hay un código activo. Revise su correo o espere a que expire.",
@@ -419,11 +433,16 @@ const validarCodigoOTP = async (req, res) => {
       });
     }
 
-    const fechaExpiracion = dayjs(
-      codigoOTP.fecha_expiracion.toISOString().replace("Z", ""),
-    ).tz("America/Bogota", true);
+    // La vigencia se compara en la base de datos (mismo formato con que se guardó)
+    const vigente = await CodigoRecuperacion.count({
+      where: {
+        id: codigoOTP.id,
+        fecha_expiracion: { [Op.gt]: ahora.toDate() },
+      },
+      transaction: t,
+    });
 
-    if (ahora.isAfter(fechaExpiracion)) {
+    if (!vigente) {
       await t.rollback();
       return res.status(400).json({ message: "Código expirado" });
     }
@@ -998,7 +1017,14 @@ const reenviarTokenCrearContrasena = async (req, res) => {
 
     const ahora = ahoraBogota();
 
-    if (ahora.isBefore(dayjs(tokenCreacion.fecha_expiracion))) {
+    const tokenVigente = await UsuarioToken.count({
+      where: {
+        id_token: tokenCreacion.id_token,
+        fecha_expiracion: { [Op.gt]: ahora.toDate() },
+      },
+    });
+
+    if (tokenVigente) {
       return res.status(400).json({
         message: "El token no ha expirado. No puedes volver a enviarlo",
       });

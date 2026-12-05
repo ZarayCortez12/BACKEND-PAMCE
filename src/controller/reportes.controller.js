@@ -13,6 +13,7 @@ const {
 } = require("../models");
 const { Op, col, where } = require("sequelize");
 const dayjs = require("dayjs");
+const { ahoraBogota } = require("../utils/fechas");
 const { generarPDF } = require("../middlewares/pdfGenerate");
 const { generarExcel } = require("../middlewares/excelGenerate");
 
@@ -1262,7 +1263,7 @@ const reportesParticipacionesPDF = async (req, res) => {
     return await generarPDF(
       "participaciones",
       participaciones,
-      dayjs().format("DD/MM/YYYY"),
+      ahoraBogota().format("DD/MM/YYYY"),
       filtrosPDF,
       res,
       "landscape",
@@ -1350,7 +1351,7 @@ const reportesParticipacionesExcel = async (req, res) => {
     return await generarExcel(
       "participaciones",
       participaciones,
-      dayjs().format("DD/MM/YYYY"),
+      ahoraBogota().format("DD/MM/YYYY"),
       filtrosExcel,
       res,
     );
@@ -1371,7 +1372,7 @@ const reportesPostulacionesPDF = async (req, res) => {
     return await generarPDF(
       "postulaciones",
       postulaciones,
-      dayjs().format("DD/MM/YYYY"),
+      ahoraBogota().format("DD/MM/YYYY"),
       filtrosReporte,
       res,
       "landscape",
@@ -1393,7 +1394,7 @@ const reportesPostulacionesExcel = async (req, res) => {
     return await generarExcel(
       "postulaciones",
       postulaciones,
-      dayjs().format("DD/MM/YYYY"),
+      ahoraBogota().format("DD/MM/YYYY"),
       filtrosReporte,
       res,
     );
@@ -1415,7 +1416,7 @@ const reportesConvocatoriasPDF = async (req, res) => {
     return await generarPDF(
       "convocatorias",
       convocatorias,
-      dayjs().format("DD/MM/YYYY"),
+      ahoraBogota().format("DD/MM/YYYY"),
       filtrosReporte,
       res,
     );
@@ -1446,7 +1447,7 @@ const reportesConvocatoriasExcel = async (req, res) => {
     return await generarExcel(
       "convocatorias",
       convocatorias,
-      dayjs().format("DD/MM/YYYY"),
+      ahoraBogota().format("DD/MM/YYYY"),
       filtrosReporte,
       res,
     );
@@ -1516,7 +1517,7 @@ const reportesUsuariosPDF = async (req, res) => {
     return await generarPDF(
       "usuarios",
       usuarios,
-      dayjs().format("DD/MM/YYYY"),
+      ahoraBogota().format("DD/MM/YYYY"),
       filtrosPDF,
       res,
     );
@@ -1577,7 +1578,7 @@ const reportesUsuariosExcel = async (req, res) => {
     return await generarExcel(
       "usuarios",
       usuarios,
-      dayjs().format("DD/MM/YYYY"),
+      ahoraBogota().format("DD/MM/YYYY"),
       filtrosExcel,
       res,
     );
